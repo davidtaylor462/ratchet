@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useApi, type Overview } from '@/lib/api';
+import { useSimulated } from '@/lib/api';
 
 export const usd = (n: number) => `$${n.toFixed(4)}`;
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
@@ -11,10 +11,10 @@ const PAGES = [['/', 'Overview'], ['/runs', 'Runs'], ['/evals', 'Tests'], ['/evo
 
 export function Nav() {
   const path = usePathname();
-  const { data } = useApi<Overview>('/api/overview');
+  const simulated = useSimulated();
   return (
     <header className="mb-6">
-      {data?.simulated && (
+      {simulated && (
         <p role="status" className="card mb-3" style={{ borderColor: 'var(--warn)' }}>
           ⚠ <strong>Simulated data.</strong> A scripted stand-in produced every run and score here. None of it says how Claude performs.
         </p>

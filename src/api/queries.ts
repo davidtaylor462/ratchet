@@ -1,6 +1,6 @@
-import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
+import { versionDiff } from '../core/diff.js';
 import { loadAllCases, loadCases, loadManifest, loadVersion, versionDir } from '../core/harness-loader.js';
 import type { Deps } from '../core/runner.js';
 import { VERSION_RE } from '../core/schemas.js';
@@ -45,7 +45,8 @@ export function overview(deps: Read, simulated: boolean) {
       flagged: runs.filter((r) => flagged.has(r.id)).length,
       gateCases: cases.filter((c) => c.split === 'gate').length,
       holdoutCases: cases.filter((c) => c.split === 'holdout').length,
-      pending: versionNames(root).filter((v) => store.getVersion(v)?.status === 'pending').length,
+      // A version built on one that is no longer active cannot be approved, so it is not waiting for anyone.
+      pending: versionNames(root).map((v) => store.getVersion(v)).filter((r) => r?.status === 'pending' && r.parent === loadManifest(root).activeVersion).length,
     },
     comparedCases: scored.comparedCases,
     totalCases: scored.totalCases,
@@ -78,15 +79,17 @@ export const listCases = ({ root }: Read) => loadAllCases(root).map(({ world: _w
 
 const versionNames = (root: string) => readdirSync(join(root, 'harness/versions')).filter((v) => VERSION_RE.test(v)).sort();
 
-/** git only reads the two folders here; it exits 1 when they differ. */
-function diff(root: string, from: string, to: string): string {
-  const base = join(root, 'harness/versions') + sep;
-  const out = spawnSync('git', ['diff', '--no-index', '--no-color', '--', versionDir(root, from), versionDir(root, to)], { encoding: 'utf8' }).stdout ?? '';
-  return out.replaceAll(base, '/');
+function diff(root: string, from: string, to: string): { diff: string; diffProblem: string | null } {
+  try {
+    return { diff: versionDiff(root, from, to), diffProblem: null };
+  } catch (error) {
+    return { diff: '', diffProblem: (error as Error).message };
+  }
 }
 
 export function listVersions(deps: Read) {
   const { root, store } = deps;
+  const { activeVersion } = loadManifest(root);
   return versionNames(root).map((version) => {
     const row = store.getVersion(version);
     let parent: string | null;
@@ -100,17 +103,21 @@ export function listVersions(deps: Read) {
     return {
       version,
       parent,
-      status: row?.status ?? 'unused',
+      status: row?.status ?? (version === activeVersion ? 'active' : 'unused'),
       rationale: row?.rationale ?? null,
       verdict: comparison?.verdict ?? null,
       reason: comparison?.reason ?? null,
+      comparedWith: comparison?.baselineVersion ?? null,
+      evalRunId: comparison?.id ?? null,
+      superseded: row?.status === 'pending' && parent !== activeVersion,
       baseline: scored?.comparedCases ? scored.totals[0] : null,
       candidate: scored?.comparedCases ? scored.totals[1] : null,
       comparedCases: scored?.comparedCases ?? 0,
       totalCases: scored?.totalCases ?? 0,
       needsRetest: row?.status === 'pending' && !passedCurrentSuite(deps, version),
-      diff: parent ? diff(root, parent, version) : '',
-      scripts: unapprovedScripts(root, version).map((path) => ({ path, source: readFileSync(join(versionDir(root, version), path), 'utf8') })),
+      ...(parent ? diff(root, parent, version) : { diff: '', diffProblem: null }),
+      // "New" means new next to the active version, which says nothing about versions already behind it.
+      scripts: (row?.status === 'retired' ? [] : unapprovedScripts(root, version)).map((path) => ({ path, source: readFileSync(join(versionDir(root, version), path), 'utf8') })),
     };
   });
 }

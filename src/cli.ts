@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -13,6 +12,7 @@ import { simulatedCall } from './demo/simulated.js';
 import { compileCase } from './evolution/eval-compiler.js';
 import { approve, assertSuite, runGate } from './evolution/eval-gate.js';
 import { propose, unapprovedScripts } from './evolution/optimizer.js';
+import { versionDiff } from './core/diff.js';
 import { formatGate, printable } from './report.js';
 
 const USAGE = `ratchet run <task.json>
@@ -61,8 +61,11 @@ async function main() {
     const { activeVersion } = loadManifest(root);
     const { version, rationale, hasScripts } = await propose(deps);
     console.log(`${version}: ${printable(rationale)}\n`);
-    // git diff --no-index only reads the two folders; it exits 1 when they differ.
-    console.log(printable(spawnSync('git', ['diff', '--no-index', '--', versionDir(root, activeVersion), versionDir(root, version)], { encoding: 'utf8' }).stdout));
+    try {
+      console.log(printable(versionDiff(root, activeVersion, version)));
+    } catch (error) {
+      console.log(`${(error as Error).message} Compare harness/versions/${activeVersion} and ${version} yourself before approving.`);
+    }
     if (hasScripts) {
       for (const script of unapprovedScripts(root, version)) {
         console.log(`--- ${script} ---\n${printable(readFileSync(join(versionDir(root, version), script), 'utf8'))}`);

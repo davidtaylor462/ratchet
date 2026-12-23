@@ -1,9 +1,23 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+
+// Taken from every reply, so the warning follows whichever server produced the data on screen.
+let simulated = false;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+export const useSimulated = () => useSyncExternalStore(subscribe, () => simulated, () => false);
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
-  const body = await res.json().catch(() => ({ error: 'The API is not answering. Start it with: npm run ratchet -- serve' }));
+  const flag = res.headers.get('x-ratchet-simulated');
+  if (flag && (flag === '1') !== simulated) {
+    simulated = flag === '1';
+    listeners.forEach((notify) => notify());
+  }
+  const body = await res.json().catch(() => ({ error: 'No answer from the API. If it is not running, start it with: npm run ratchet -- serve. If you just sent something, check Runs or Tests before sending it again.' }));
   if (!res.ok) throw new Error(body.error ?? res.statusText);
   return body as T;
 }
@@ -42,6 +56,7 @@ export type Case = {
 export type Version = {
   version: string; parent: string | null; status: string; rationale: string | null;
   verdict?: string | null; reason?: string | null; baseline?: Totals | null; candidate?: Totals | null;
-  comparedCases?: number; totalCases?: number; needsRetest?: boolean; diff?: string;
+  comparedCases?: number; totalCases?: number; needsRetest?: boolean; diff?: string; diffProblem?: string | null;
+  comparedWith?: string | null; evalRunId?: string | null; superseded?: boolean;
   scripts?: { path: string; source: string }[];
 };

@@ -11,11 +11,11 @@ export default function Page() {
   const { data, error, reload } = useApi<Version[]>('/api/versions');
   const [problem, setProblem] = useState<string>();
 
-  async function approve(version: string) {
+  async function approve(version: string, evalRunId?: string | null) {
     if (!window.confirm(`Make ${version} the active harness?`)) return;
     setProblem(undefined);
     try {
-      await post(`/api/versions/${version}/approve`, {});
+      await post(`/api/versions/${version}/approve`, { evalRunId });
       window.location.reload();
     } catch (e) {
       setProblem((e as Error).message);
@@ -32,7 +32,7 @@ export default function Page() {
           <h2 className="font-semibold">{v.version} <Status value={v.status} /></h2>
           {v.parent && <p className="text-sm" style={{ color: 'var(--muted)' }}>built on {v.parent}</p>}
           {v.rationale && <p>{v.rationale}</p>}
-          {v.verdict && <p><Status value={v.verdict} /> {v.reason}</p>}
+          {v.verdict && <p><Status value={v.verdict} /> when last checked against {v.comparedWith}: {v.reason}</p>}
           {v.baseline && v.candidate && (
             <>
               <table className="mb-2">
@@ -46,10 +46,15 @@ export default function Page() {
             <details key={s.path} open={v.status === 'pending'}><summary>⚠ New script: {s.path}</summary><pre>{s.source}</pre></details>
           ))}
           {v.diff && <details><summary>Changes</summary><pre>{v.diff}</pre></details>}
+          <Failure message={v.diffProblem ?? undefined} />
           {v.status === 'pending' && (
-            v.needsRetest
+            v.superseded
+              ? <p>◔ Built on {v.parent}, which is no longer active, so it cannot be approved.</p>
+              : v.diffProblem
+              ? <p>◔ Cannot be approved here because the change cannot be shown.</p>
+              : v.needsRetest
               ? <p>◔ The tests changed since this passed. Run <code>ratchet eval {v.version}</code> before approving.</p>
-              : <button onClick={() => approve(v.version)}>Approve {v.version}</button>
+              : <button onClick={() => approve(v.version, v.evalRunId)}>Approve {v.version}</button>
           )}
         </section>
       ))}

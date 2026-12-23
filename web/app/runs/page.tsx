@@ -55,6 +55,7 @@ export default function Page() {
           </tbody>
         </table>
         {data?.length === 0 && <p>No runs yet.</p>}
+        {data?.length === 200 && <p className="text-sm">Showing the newest 200 runs.</p>}
       </div>
     </>
   );

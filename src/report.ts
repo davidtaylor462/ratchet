@@ -11,5 +11,10 @@ export function formatGate(r: GateResult, baseline: string | undefined, candidat
   return `${table}\n\n${r.verdict.toUpperCase()}: ${r.reason}  (${r.evalRunId})`;
 }
 
+const HIDDEN = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** For a page: spell such characters out, so the person sees they are there. */
+export const visible = (text: string) => text.replace(/\r\n/g, '\n').replace(HIDDEN, (c) => `<U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}>`);
+
 /** Model-written text goes to a terminal for a person to judge; it must not be able to hide or reorder lines. */
-export const printable = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+export const printable = (text: string) => text.replace(HIDDEN, '');

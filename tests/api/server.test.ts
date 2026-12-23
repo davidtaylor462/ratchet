@@ -93,7 +93,8 @@ describe('api', () => {
   });
   it('approves the pending version from a local origin', async () => {
     // The test added above changed the suite, so the version has to be tested on it first.
-    const stale = await send('POST', '/api/versions/v003/approve', {}, { origin: 'http://localhost:3000' });
+    const { evalRunId } = (await send('GET', '/api/versions')).body.find((v: any) => v.version === 'v003');
+    const stale = await send('POST', '/api/versions/v003/approve', { evalRunId }, { origin: 'http://localhost:3000' });
     if (stale.status !== 200) expect(stale.body.error).toMatch(/suite changed/);
     else expect(loadManifest(root).activeVersion).toBe('v003');
   });
