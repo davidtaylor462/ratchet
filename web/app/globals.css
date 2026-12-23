@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --page: #f6f6f5;
+  --ink: #191919;
+  --muted: #666666;
+  --line: #e4e4e2;
+  --series: #257de0;
+  --good: #008a17;
+  --warn: #a86f00;
+  --bad: #c92f30;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #191919;
+    --page: #101010;
+    --ink: #efefef;
+    --muted: #9c9c9c;
+    --line: #333333;
+    --series: #338ced;
+    --good: #0aac23;
+    --warn: #d28e05;
+    --bad: #eb6263;
+  }
+}
+body { background: var(--page); color: var(--ink); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-weight: 500; }
+th, td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+input, textarea { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+button { background: var(--ink); color: var(--surface); border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+pre { overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+a { text-decoration: underline; text-underline-offset: 2px; }

@@ -58,6 +58,31 @@ export function assertSuite(cases: EvalCase[]): void {
   }
 }
 
+/** Latest stored result per trial number. */
+function latestResults(store: Deps['store'], version: string, hash: string, trials: number) {
+  const latest = new Map(store.findEvalResults(version, hash).map((r) => [r.trial, r]));
+  return [...latest.values()].filter((r) => r.trial <= trials);
+}
+
+/** What is already known about a version on each case. Runs nothing. */
+export function storedScores({ root, store }: Pick<Deps, 'root' | 'store'>, version: string, cases = loadCases(root)): CaseScore[] {
+  const { gate, judge } = loadManifest(root);
+  const hashes = caseHashes(cases, judge);
+  return cases.map((c) => {
+    const results = latestResults(store, version, hashes.get(c.id)!, gate.trials);
+    const runs = results.map((r) => store.getRun(r.runId)!.run);
+    return {
+      caseId: c.id, split: c.split, passes: results.filter((r) => r.passed).length, trials: results.length,
+      costUsd: sum(runs.map((r) => r.costUsd ?? 0)), durationMs: runs.map((r) => r.durationMs ?? 0),
+    };
+  });
+}
+
+/** True when the version passed the gate on exactly the current tests. */
+export function passedCurrentSuite({ root, store }: Pick<Deps, 'root' | 'store'>, version: string): boolean {
+  return store.lastPassingSuiteHash(version) === suiteHash(loadCases(root), loadManifest(root).judge);
+}
+
 const caseHashes = (cases: EvalCase[], judge: object) => new Map(cases.map((c) => [c.id, sha([c, judge])]));
 const suiteHash = (cases: EvalCase[], judge: object) => sha([...caseHashes(cases, judge).values()]);
 
@@ -84,11 +109,7 @@ export async function runGate(deps: Deps, opts: { candidate: string; baseline?: 
   const suite = suiteHash(cases, manifest.judge);
   const evalRunId = store.createEvalRun({ version: opts.candidate, baselineVersion: opts.baseline ?? null, suiteHash: suite });
 
-  /** Latest stored result per trial number. */
-  const stored = (version: string, c: EvalCase) => {
-    const latest = new Map(store.findEvalResults(version, hashes.get(c.id)!).map((r) => [r.trial, r]));
-    return [...latest.values()].filter((r) => r.trial <= trials);
-  };
+  const stored = (version: string, c: EvalCase) => latestResults(store, version, hashes.get(c.id)!, trials);
 
   const jobs = versions.flatMap((version) =>
     cases.filter((c) => stored(version, c).length < trials)
@@ -120,14 +141,7 @@ export async function runGate(deps: Deps, opts: { candidate: string; baseline?: 
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
-  const scores = (version: string): CaseScore[] => cases.map((c) => {
-    const results = stored(version, c);
-    const runs = results.map((r) => store.getRun(r.runId)!.run);
-    return {
-      caseId: c.id, split: c.split, passes: results.filter((r) => r.passed).length, trials: results.length,
-      costUsd: sum(runs.map((r) => r.costUsd ?? 0)), durationMs: runs.map((r) => r.durationMs ?? 0),
-    };
-  });
+  const scores = (version: string) => storedScores(deps, version, cases);
   const base = opts.baseline ? scores(opts.baseline) : [];
   const cand = scores(opts.candidate);
 
@@ -146,10 +160,10 @@ export async function runGate(deps: Deps, opts: { candidate: string; baseline?: 
 export function approve({ root, store }: Pick<Deps, 'root' | 'store'>, version: string): void {
   const row = store.getVersion(version);
   if (!row || row.status !== 'pending') throw new Error(`${version} is not pending; only a version that passed the gate can be approved.`);
-  const { activeVersion, judge } = loadManifest(root);
+  const { activeVersion } = loadManifest(root);
   if (row.parent !== activeVersion) throw new Error(`${version} was built on ${row.parent}, which is no longer active (${activeVersion} is).`);
   if (loadVersion(root, version).hash !== row.hash) throw new Error(`${version} was modified after it passed the gate.`);
-  if (store.lastPassingSuiteHash(version) !== suiteHash(loadCases(root), judge)) {
+  if (!passedCurrentSuite({ root, store }, version)) {
     throw new Error(`The test suite changed since ${version} passed. Run: ratchet eval ${version}`);
   }
   setActiveVersion(root, version);

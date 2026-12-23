@@ -98,6 +98,11 @@ export function openStore(path: string) {
       return (db.prepare("SELECT suite_hash AS hash FROM eval_runs WHERE version = ? AND verdict = 'pass' ORDER BY rowid DESC LIMIT 1")
         .get(version) as { hash: string } | undefined)?.hash;
     },
+    /** The newest finished comparison of this version against a baseline. */
+    lastComparison(version: string): { id: string; verdict: Verdict; reason: string; baselineVersion: string } | undefined {
+      return db.prepare('SELECT id, verdict, reason, baseline_version AS baselineVersion FROM eval_runs WHERE version = ? AND baseline_version IS NOT NULL AND verdict IS NOT NULL ORDER BY rowid DESC LIMIT 1')
+        .get(version) as { id: string; verdict: Verdict; reason: string; baselineVersion: string } | undefined;
+    },
     /** Results for one version and case, oldest first. A case run under another version name never matches. */
     findEvalResults(version: string, caseHash: string): EvalResultRow[] {
       const rows = db.prepare(`SELECT r.eval_run_id AS evalRunId, r.case_id AS caseId, r.case_hash AS caseHash, r.trial, r.run_id AS runId, r.passed, r.detail_json AS detail

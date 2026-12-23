@@ -12,6 +12,20 @@ export ANTHROPIC_API_KEY=...
 npm test          # no key or network needed
 ```
 
+## Dashboard
+
+```bash
+npm run web:setup                      # once
+npm run ratchet -- serve --demo        # terminal 1: API with a simulated model, no key needed
+npm run web                            # terminal 2: http://localhost:3000
+```
+
+`--demo` builds `data/demo/`, a throwaway copy with one promoted, one pending and one rejected version. Every page says the data is simulated. Delete that folder to start the demo over.
+
+Without `--demo` the dashboard shows your real harness and database. Running a ticket or flagging one then needs `ANTHROPIC_API_KEY` and costs money. `evolve` stays in the terminal.
+
+The API listens on this machine only and has no login, so do not expose it.
+
 ## Commands
 
 ```bash
@@ -20,6 +34,7 @@ npm run ratchet -- fail <runId> --expected "..."       # turn a wrong answer int
 npm run ratchet -- evolve                              # propose a new version and test it
 npm run ratchet -- eval [version] [--allow-scripts]    # score a version against the active one
 npm run ratchet -- approve <version>                   # activate a version that passed
+npm run ratchet -- serve [--demo] [--port 4310]        # API for the dashboard
 npx tsx scripts/seed-demo.ts [--max-usd 20]            # run the 16-ticket benchmark
 ```
 

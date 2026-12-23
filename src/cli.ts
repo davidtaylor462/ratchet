@@ -2,11 +2,14 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { createApi } from './api/server.js';
 import { callAgent } from './core/agent.js';
 import { loadCases, loadManifest, versionDir } from './core/harness-loader.js';
 import { runTask } from './core/runner.js';
 import { taskSchema } from './core/schemas.js';
 import { openStore } from './db/store.js';
+import { createDemo } from './demo/build.js';
+import { simulatedCall } from './demo/simulated.js';
 import { compileCase } from './evolution/eval-compiler.js';
 import { approve, assertSuite, runGate } from './evolution/eval-gate.js';
 import { propose, unapprovedScripts } from './evolution/optimizer.js';
@@ -16,10 +19,11 @@ const USAGE = `ratchet run <task.json>
 ratchet fail <runId> --expected "what should have happened"
 ratchet evolve
 ratchet eval [version] [--allow-scripts]
-ratchet approve <version>`;
+ratchet approve <version>
+ratchet serve [--demo] [--port 4310]`;
 
 async function main() {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { 'allow-scripts': { type: 'boolean' }, expected: { type: 'string' } } });
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { 'allow-scripts': { type: 'boolean' }, expected: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string', default: '4310' } } });
   const [command, arg] = positionals;
   const root = process.cwd();
   const deps = { root, store: openStore(join(root, 'data/ratchet.db')), call: callAgent };
@@ -28,7 +32,19 @@ async function main() {
     if (!process.env.ANTHROPIC_API_KEY) throw new Error('Set ANTHROPIC_API_KEY first.');
   };
 
-  if (command === 'run' && arg) {
+  if (command === 'serve') {
+    let options = { ...deps, modelReady: !!process.env.ANTHROPIC_API_KEY, simulated: false };
+    if (values.demo) {
+      const demo = join(root, 'data/demo');
+      console.log('Preparing the simulated demo...');
+      await createDemo(demo, root);
+      options = { root: demo, store: openStore(join(demo, 'data/ratchet.db')), call: simulatedCall(root), modelReady: true, simulated: true };
+    }
+    createApi(options).listen(Number(values.port), '127.0.0.1', () => {
+      console.log(`API on http://127.0.0.1:${values.port}${values.demo ? ' (simulated data)' : ''}`);
+      console.log('Dashboard: in another terminal, npm run web');
+    });
+  } else if (command === 'run' && arg) {
     needKey();
     const task = taskSchema.parse(JSON.parse(readFileSync(arg, 'utf8')));
     const run = await runTask(deps, task, { kind: 'live' });
