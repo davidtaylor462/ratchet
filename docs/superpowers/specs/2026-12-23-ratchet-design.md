@@ -48,7 +48,7 @@ The optimizer can write only inside a new `versions/vNNN/`. It cannot write `eva
   "workflow": "ops-triage",
   "activeVersion": "v001",
   "promotion": "manual",
-  "gate": { "trials": 3, "minCostOrLatencyGain": 0.10, "maxEvalUsd": 20 },
+  "gate": { "trials": 3, "minCostGain": 0.10, "maxEvalUsd": 20 },
   "judge": { "model": "claude-haiku-5-5", "effort": "low" },
   "optimizer": { "model": "claude-opus-5-6", "effort": "high" }
 }
@@ -192,7 +192,9 @@ A candidate passes only if all of these hold:
 
 1. Every case the baseline passed 3 of 3 is still passed 3 of 3.
 2. Total passes on `holdout` cases do not drop.
-3. Either total passes rise, or they are equal and mean cost or median latency falls by at least 10%.
+3. Total passes do not drop, and either some case goes from not fully passing to 3 of 3 with total passes rising, or mean cost falls by at least 10%.
+
+Latency is reported but never promotes a version by itself: it varies too much between runs. (Tightened 2026-12-23 after review; the earlier rule often promoted an identical candidate.)
 
 A suite that hits `maxEvalUsd` ends as `incomplete` and promotes nothing. A passing candidate becomes `pending` until `ratchet approve`.
 

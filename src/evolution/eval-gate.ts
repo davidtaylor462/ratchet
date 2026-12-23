@@ -24,7 +24,7 @@ export const totals = (scores: CaseScore[]) => {
   };
 };
 
-export function decide(base: CaseScore[], cand: CaseScore[], minGain: number): { verdict: 'pass' | 'fail'; reason: string } {
+export function decide(base: CaseScore[], cand: CaseScore[], minCostGain: number): { verdict: 'pass' | 'fail'; reason: string } {
   const byId = new Map(cand.map((s) => [s.caseId, s]));
   const fail = (reason: string) => ({ verdict: 'fail' as const, reason });
   const regressed = base.filter((b) => b.passes === b.trials && (byId.get(b.caseId)?.passes ?? 0) < b.trials);
@@ -36,12 +36,20 @@ export function decide(base: CaseScore[], cand: CaseScore[], minGain: number): {
   if (holdout(cand) < holdout(base)) return fail(`holdout passes dropped from ${holdout(base)} to ${holdout(cand)}`);
 
   const [b, c] = [totals(base), totals(cand)];
-  if (c.passes > b.passes) return { verdict: 'pass', reason: `passes rose from ${b.passes} to ${c.passes}` };
   if (c.passes < b.passes) return fail(`passes fell from ${b.passes} to ${c.passes}`);
-  const limit = 1 - minGain + 1e-9;
-  if (c.meanCostUsd < b.meanCostUsd && c.meanCostUsd <= b.meanCostUsd * limit) return { verdict: 'pass', reason: 'same passes, lower cost' };
-  if (c.medianMs < b.medianMs && c.medianMs <= b.medianMs * limit) return { verdict: 'pass', reason: 'same passes, lower latency' };
-  return fail(`same passes and neither cost nor latency fell by ${minGain * 100}%`);
+  // A trial or two gained on a flaky case is luck as often as progress, and latency varies too much to promote on.
+  const before = new Map(base.map((s) => [s.caseId, s]));
+  const solved = cand.filter((s) => {
+    const was = before.get(s.caseId);
+    return was && was.passes < was.trials && s.passes === s.trials;
+  });
+  if (solved.length && c.passes > b.passes) {
+    return { verdict: 'pass', reason: `${solved.length} case(s) newly solved, passes rose from ${b.passes} to ${c.passes}` };
+  }
+  if (c.meanCostUsd < b.meanCostUsd && c.meanCostUsd <= b.meanCostUsd * (1 - minCostGain + 1e-9)) {
+    return { verdict: 'pass', reason: 'no passes lost, lower cost' };
+  }
+  return fail(`no case became fully solved and cost did not fall by ${minCostGain * 100}%`);
 }
 
 export function assertSuite(cases: EvalCase[]): void {
@@ -71,7 +79,7 @@ export async function runGate(deps: Deps, opts: { candidate: string; baseline?: 
     store.ensureVersion({ version, parent: config.parent, hash, status: version === manifest.activeVersion ? 'active' : 'candidate' });
   }
 
-  const { trials, maxEvalUsd, minCostOrLatencyGain } = manifest.gate;
+  const { trials, maxEvalUsd, minCostGain } = manifest.gate;
   const hashes = caseHashes(cases, manifest.judge);
   const suite = suiteHash(cases, manifest.judge);
   const evalRunId = store.createEvalRun({ version: opts.candidate, baselineVersion: opts.baseline ?? null, suiteHash: suite });
@@ -125,7 +133,7 @@ export async function runGate(deps: Deps, opts: { candidate: string; baseline?: 
 
   const outcome: { verdict: Verdict; reason: string } = stop
     ? { verdict: 'incomplete', reason: stop }
-    : opts.baseline ? decide(base, cand, minCostOrLatencyGain) : { verdict: 'pass', reason: 'scored only' };
+    : opts.baseline ? decide(base, cand, minCostGain) : { verdict: 'pass', reason: 'scored only' };
   for (const id of rowFor.values()) store.finishEvalRun(id, outcome.verdict, outcome.reason);
 
   const status = store.getVersion(opts.candidate)!.status;

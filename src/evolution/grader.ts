@@ -19,9 +19,11 @@ function assert(a: Assertion, output: unknown, events: RunEvent[]): Check {
   const calls = events.filter((e) => e.type === 'tool_call' && e.toolName === a.tool);
   if (a.type === 'tool_not_called') return { check: `${a.tool} not called`, ok: calls.length === 0 };
   const args = Object.entries(a.args ?? {});
+  const matching = (payload: unknown) => args.every(([k, v]) => isDeepStrictEqual((payload as Record<string, unknown>)?.[k], v));
+  const failed = events.filter((e) => e.type === 'tool_error' && e.toolName === a.tool && matching((e.payload as { input?: unknown }).input));
   return {
     check: `${a.tool} called${a.args ? ` with ${JSON.stringify(a.args)}` : ''}`,
-    ok: calls.some((c) => args.every(([k, v]) => isDeepStrictEqual((c.payload as Record<string, unknown>)?.[k], v))),
+    ok: calls.filter((c) => matching(c.payload)).length > failed.length,
   };
 }
 

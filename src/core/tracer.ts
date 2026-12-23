@@ -16,9 +16,11 @@ export function createTracer() {
     if (input.hook_event_name === 'PreToolUse') add('tool_call', input.tool_input, name);
     if (input.hook_event_name === 'PostToolUse') {
       const failed = (input.tool_response as { isError?: boolean } | undefined)?.isError;
-      add(failed ? 'tool_error' : 'tool_result', input.tool_response, name, input.duration_ms ?? null);
+      // A failed call keeps its input, so the grader can tell which attempts did not take effect.
+      const payload = failed ? { response: input.tool_response, input: input.tool_input } : input.tool_response;
+      add(failed ? 'tool_error' : 'tool_result', payload, name, input.duration_ms ?? null);
     }
-    if (input.hook_event_name === 'PostToolUseFailure') add('tool_error', { error: input.error }, name, input.duration_ms ?? null);
+    if (input.hook_event_name === 'PostToolUseFailure') add('tool_error', { error: input.error, input: input.tool_input }, name, input.duration_ms ?? null);
     return {};
   };
   const matcher = [{ hooks: [record] }];

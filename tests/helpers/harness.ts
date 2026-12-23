@@ -24,7 +24,7 @@ export const evalCase = (id: string, over: Record<string, unknown> = {}) => ({
 
 export const manifest = (over: Record<string, unknown> = {}) => ({
   schemaVersion: 1, workflow: 'ops-triage', activeVersion: 'v001', promotion: 'manual',
-  gate: { trials: 3, minCostOrLatencyGain: 0.1, maxEvalUsd: 20 },
+  gate: { trials: 3, minCostGain: 0.1, maxEvalUsd: 20 },
   judge: { model: 'claude-haiku-5-5', effort: 'low' },
   optimizer: { model: 'claude-opus-5-6', effort: 'high' }, ...over,
 });

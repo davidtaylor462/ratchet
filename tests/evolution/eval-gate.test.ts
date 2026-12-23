@@ -20,16 +20,25 @@ describe('decide', () => {
     const r = decide(base, [score('a', 3), score('h', 1, { split: 'holdout' })], 0.1);
     expect(r).toMatchObject({ verdict: 'fail', reason: expect.stringMatching(/holdout/) });
   });
-  it('passes when total passes rise', () => expect(decide([score('a', 1)], [score('a', 2)], 0.1).verdict).toBe('pass'));
-  it('fails when total passes fall', () => expect(decide([score('a', 2)], [score('a', 1, { costUsd: 0 })], 0.1).verdict).toBe('fail'));
-  it('passes on equal passes with 10% lower cost', () => {
+  it('passes when a case becomes fully solved and total passes rise', () => {
+    expect(decide([score('a', 1)], [score('a', 3)], 0.1).verdict).toBe('pass');
+  });
+  it('fails when passes rise but no case becomes fully solved', () => {
+    const r = decide([score('a', 1), score('b', 0)], [score('a', 2), score('b', 2)], 0.1);
+    expect(r).toMatchObject({ verdict: 'fail', reason: expect.stringMatching(/no case became fully solved/) });
+  });
+  it('fails when a case becomes solved but total passes fall', () => {
+    expect(decide([score('a', 2), score('b', 2)], [score('a', 3), score('b', 0)], 0.1).verdict).toBe('fail');
+  });
+  it('passes on 10% lower cost, with or without a partial pass gain', () => {
     expect(decide([score('a', 3)], [score('a', 3, { costUsd: 0.27 })], 0.1).verdict).toBe('pass');
+    expect(decide([score('a', 1)], [score('a', 2, { costUsd: 0.27 })], 0.1).verdict).toBe('pass');
   });
-  it('passes on equal passes with 10% lower median latency', () => {
-    expect(decide([score('a', 3)], [score('a', 3, { durationMs: [90, 90, 500] })], 0.1).verdict).toBe('pass');
+  it('fails on equal passes with 9% lower cost', () => {
+    expect(decide([score('a', 3)], [score('a', 3, { costUsd: 0.273 })], 0.1).verdict).toBe('fail');
   });
-  it('fails on equal passes with 9% lower cost and latency', () => {
-    expect(decide([score('a', 3)], [score('a', 3, { costUsd: 0.273, durationMs: [91, 91, 91] })], 0.1).verdict).toBe('fail');
+  it('does not promote on speed alone', () => {
+    expect(decide([score('a', 3)], [score('a', 3, { durationMs: [10, 10, 10] })], 0.1).verdict).toBe('fail');
   });
 });
 
@@ -67,7 +76,7 @@ describe('runGate', () => {
   });
   it('ends incomplete at the budget', async () => {
     const { deps, root, requests } = gateSetup(() => true);
-    put(root, 'harness/manifest.json', manifest({ gate: { trials: 3, minCostOrLatencyGain: 0.1, maxEvalUsd: 0.05 } }));
+    put(root, 'harness/manifest.json', manifest({ gate: { trials: 3, minCostGain: 0.1, maxEvalUsd: 0.05 } }));
     expect(await runGate(deps, gate)).toMatchObject({ verdict: 'incomplete', reason: expect.stringMatching(/budget/) });
     expect(requests.length).toBeLessThan(30);
   });

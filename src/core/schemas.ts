@@ -41,7 +41,7 @@ export const manifestSchema = z.strictObject({
   promotion: z.literal('manual'),
   gate: z.strictObject({
     trials: z.int().min(1),
-    minCostOrLatencyGain: z.number().min(0),
+    minCostGain: z.number().min(0),
     maxEvalUsd: z.number().positive(),
   }),
   judge: z.strictObject({ model, effort }),

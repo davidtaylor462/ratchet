@@ -43,9 +43,10 @@ export async function runTask(
     maxTurns: 3,
     maxBudgetUsd: 0.05,
   });
-  const category = ((routed.output as { category?: Category } | undefined)?.category) ?? 'other';
+  const classified = (routed.output as { category?: Category } | undefined)?.category;
+  const category = classified ?? 'other';
   const method = config.methods.find((m) => m.match.category === category || m.match.category === '*')!;
-  tracer.add('route', { category, methodId: method.id });
+  tracer.add('route', { category, methodId: method.id, ...(classified ? {} : { fallback: true }) });
 
   let scripted: Output | null = null;
   const scriptStarted = performance.now();
@@ -93,7 +94,7 @@ export async function runTask(
   };
   const events = tracer.events();
   store.saveRun(run, events);
-  if (opts.kind === 'live' && (run.status !== 'success' || events.some((e) => e.type === 'tool_error'))) {
+  if (opts.kind === 'live' && (run.status !== 'success' || !classified || events.some((e) => e.type === 'tool_error'))) {
     store.addFeedback({ runId: run.id, kind: 'auto_error' });
   }
   return { ...run, events };

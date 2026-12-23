@@ -20,7 +20,7 @@ npm run ratchet -- fail <runId> --expected "..."       # turn a wrong answer int
 npm run ratchet -- evolve                              # propose a new version and test it
 npm run ratchet -- eval [version] [--allow-scripts]    # score a version against the active one
 npm run ratchet -- approve <version>                   # activate a version that passed
-npx tsx scripts/seed-demo.ts                           # run the 16-ticket benchmark
+npx tsx scripts/seed-demo.ts [--max-usd 20]            # run the 16-ticket benchmark
 ```
 
 `run`, `fail`, `evolve`, `eval` and the benchmark call the API and cost money.
@@ -29,7 +29,7 @@ npx tsx scripts/seed-demo.ts                           # run the 16-ticket bench
 
 1. `seed-demo` (or `run`, then `fail`) collects wrong answers as tests in `harness/evals/`.
 2. `evolve` writes `harness/versions/vNNN/`, shows the diff, and runs both versions on every test 3 times.
-3. A version passes if no solved test regresses, hidden tests do not get worse, and it either passes more trials or is at least 10% cheaper or faster.
+3. A version passes if no solved test regresses, hidden tests and total passes do not get worse, and it either fully solves a test that was not solved before or is at least 10% cheaper. Speed is shown but does not count on its own.
 4. `approve` activates it. Nothing is activated automatically.
 
 ## Scripts written by the optimizer
